@@ -21,7 +21,7 @@ jobs:
             -fobjc-arc -O2 -Wall \
             -dynamiclib \
             -install_name @rpath/MiKeepAlive.dylib \
-            -framework Foundation -framework UIKit -framework CoreLocation \
+            -framework Foundation -framework UIKit -framework AVFoundation \
             -o MiKeepAlive.dylib MiKeepAlive.m
           codesign --force --sign - MiKeepAlive.dylib
           file MiKeepAlive.dylib

@@ -1,4 +1,4 @@
-// MiKeepAlive - Vòng 2 (giữ sống bằng audio).
+// MiKeepAlive - Vòng 2 (giữ sống bằng audio), giao diện log đẹp.
 // Chỉ phát vòng im lặng khi app ở nền; foreground thì dừng.
 // Playback + mixWithOthers. Không Now Playing, không remote command.
 // Không hook, không Substrate, không location, không đụng đăng nhập/mạng/dữ liệu.
@@ -279,6 +279,41 @@ static const unsigned long long MKALogMaxBytes = 200 * 1024;
     return YES;
 }
 
+- (NSAttributedString *)coloredLogText:(NSString *)text {
+    NSMutableAttributedString *result = [[NSMutableAttributedString alloc] init];
+    UIFont *font = [UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightRegular];
+    UIFont *bold = [UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightSemibold];
+    UIColor *gray = [UIColor colorWithWhite:0.55 alpha:1];
+    for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
+        if (line.length == 0) continue;
+        UIColor *color = [UIColor colorWithWhite:0.92 alpha:1];
+        UIFont *lineFont = font;
+        if ([line containsString:@"LỖI"]) color = [UIColor colorWithRed:1 green:0.45 blue:0.45 alpha:1];
+        else if ([line containsString:@"gián đoạn"] || [line containsString:@"không giành"])
+            color = [UIColor colorWithRed:1 green:0.72 blue:0.35 alpha:1];
+        else if ([line containsString:@"Phát vòng"])
+            color = [UIColor colorWithRed:0.45 green:0.95 blue:0.6 alpha:1];
+        else if ([line containsString:@"Nhịp sống"]) color = gray;
+        else if ([line containsString:@"Khởi động"]) lineFont = bold;
+        else if ([line containsString:@"Vào nền"] || [line containsString:@"Về foreground"] ||
+                 [line containsString:@"Dừng vòng"])
+            color = [UIColor colorWithRed:0.55 green:0.8 blue:1 alpha:1];
+        if (line.length > 20) {
+            [result appendAttributedString:[[NSAttributedString alloc]
+                initWithString:[line substringToIndex:20]
+                    attributes:@{NSFontAttributeName: font, NSForegroundColorAttributeName: gray}]];
+            [result appendAttributedString:[[NSAttributedString alloc]
+                initWithString:[[line substringFromIndex:20] stringByAppendingString:@"\n"]
+                    attributes:@{NSFontAttributeName: lineFont, NSForegroundColorAttributeName: color}]];
+        } else {
+            [result appendAttributedString:[[NSAttributedString alloc]
+                initWithString:[line stringByAppendingString:@"\n"]
+                    attributes:@{NSFontAttributeName: lineFont, NSForegroundColorAttributeName: color}]];
+        }
+    }
+    return result;
+}
+
 - (void)showLog {
     @try {
         UIViewController *top = [self topViewController];
@@ -286,23 +321,71 @@ static const unsigned long long MKALogMaxBytes = 200 * 1024;
         NSString *text = [NSString stringWithContentsOfFile:[self logPath]
                                                    encoding:NSUTF8StringEncoding error:nil];
         if (!text) text = @"(chưa có log)";
-        if (text.length > 12000) text = [text substringFromIndex:text.length - 12000];
+        if (text.length > 20000) text = [text substringFromIndex:text.length - 20000];
 
+        UIColor *bg = [UIColor colorWithRed:0.04 green:0.07 blue:0.13 alpha:1];
+        UIColor *bar = [UIColor colorWithRed:0.08 green:0.12 blue:0.22 alpha:1];
         UIViewController *vc = [[UIViewController alloc] init];
-        vc.view.backgroundColor = UIColor.systemBackgroundColor;
-        UITextView *textView = [[UITextView alloc] initWithFrame:vc.view.bounds];
-        textView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        textView.editable = NO;
-        textView.font = [UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
-        textView.text = text;
-        [vc.view addSubview:textView];
+        vc.view.backgroundColor = bg;
+        vc.modalPresentationStyle = UIModalPresentationFullScreen;
+
+        UIView *header = [[UIView alloc] init];
+        header.backgroundColor = bar;
+        header.translatesAutoresizingMaskIntoConstraints = NO;
+        [vc.view addSubview:header];
+
+        UILabel *title = [[UILabel alloc] init];
+        title.text = @"MiKeepAlive · Log";
+        title.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
+        title.textColor = UIColor.whiteColor;
+        title.translatesAutoresizingMaskIntoConstraints = NO;
+        [header addSubview:title];
+
+        UILabel *status = [[UILabel alloc] init];
+        status.text = [NSString stringWithFormat:@"%@ · player %@",
+                       [self stateText], self.player.isPlaying ? @"đang phát" : @"dừng"];
+        status.font = [UIFont systemFontOfSize:13];
+        status.textColor = [UIColor colorWithWhite:0.7 alpha:1];
+        status.translatesAutoresizingMaskIntoConstraints = NO;
+        [header addSubview:status];
+
         UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
         [close setTitle:@"Đóng" forState:UIControlStateNormal];
-        close.frame = CGRectMake(vc.view.bounds.size.width - 90, 50, 80, 40);
-        close.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+        close.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+        [close setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+        close.backgroundColor = [UIColor colorWithRed:0.15 green:0.45 blue:0.95 alpha:1];
+        close.layer.cornerRadius = 16;
+        close.translatesAutoresizingMaskIntoConstraints = NO;
         [close addTarget:self action:@selector(closeLog:) forControlEvents:UIControlEventTouchUpInside];
-        [vc.view addSubview:close];
-        vc.modalPresentationStyle = UIModalPresentationFullScreen;
+        [header addSubview:close];
+
+        UITextView *textView = [[UITextView alloc] init];
+        textView.editable = NO;
+        textView.backgroundColor = bg;
+        textView.attributedText = [self coloredLogText:text];
+        textView.textContainerInset = UIEdgeInsetsMake(12, 8, 24, 8);
+        textView.translatesAutoresizingMaskIntoConstraints = NO;
+        [vc.view addSubview:textView];
+
+        UILayoutGuide *safe = vc.view.safeAreaLayoutGuide;
+        [NSLayoutConstraint activateConstraints:@[
+            [header.topAnchor constraintEqualToAnchor:vc.view.topAnchor],
+            [header.leadingAnchor constraintEqualToAnchor:vc.view.leadingAnchor],
+            [header.trailingAnchor constraintEqualToAnchor:vc.view.trailingAnchor],
+            [header.bottomAnchor constraintEqualToAnchor:safe.topAnchor constant:64],
+            [title.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16],
+            [title.topAnchor constraintEqualToAnchor:safe.topAnchor constant:8],
+            [status.leadingAnchor constraintEqualToAnchor:title.leadingAnchor],
+            [status.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:2],
+            [close.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
+            [close.centerYAnchor constraintEqualToAnchor:title.centerYAnchor],
+            [close.widthAnchor constraintEqualToConstant:76],
+            [close.heightAnchor constraintEqualToConstant:36],
+            [textView.topAnchor constraintEqualToAnchor:header.bottomAnchor],
+            [textView.leadingAnchor constraintEqualToAnchor:vc.view.leadingAnchor],
+            [textView.trailingAnchor constraintEqualToAnchor:vc.view.trailingAnchor],
+            [textView.bottomAnchor constraintEqualToAnchor:vc.view.bottomAnchor],
+        ]];
         [top presentViewController:vc animated:YES completion:^{
             [textView scrollRangeToVisible:NSMakeRange(textView.text.length, 0)];
         }];
@@ -383,7 +466,7 @@ static const unsigned long long MKALogMaxBytes = 200 * 1024;
         }];
 
         NSDictionary *info = NSBundle.mainBundle.infoDictionary;
-        [self log:@"Khởi động MiKeepAlive vòng 2, app %@ (build %@), state=%@",
+        [self log:@"Khởi động MiKeepAlive vòng 2 (log đẹp), app %@ (build %@), state=%@",
              info[@"CFBundleShortVersionString"] ?: @"?", info[@"CFBundleVersion"] ?: @"?",
              [self stateText]];
 

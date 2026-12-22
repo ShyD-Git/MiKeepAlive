@@ -1,0 +1,38 @@
+name: Build MiKeepAlive
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build dylib (arm64 + arm64e)
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          echo "SDK: $SDK"
+          xcrun clang -arch arm64 -arch arm64e \
+            -isysroot "$SDK" \
+            -miphoneos-version-min=15.0 \
+            -fobjc-arc -O2 -Wall \
+            -dynamiclib \
+            -install_name @rpath/MiKeepAlive.dylib \
+            -framework Foundation -framework UIKit -framework CoreLocation \
+            -o MiKeepAlive.dylib MiKeepAlive.m
+          codesign --force --sign - MiKeepAlive.dylib
+          file MiKeepAlive.dylib
+          lipo -info MiKeepAlive.dylib
+          otool -L MiKeepAlive.dylib
+          ls -l MiKeepAlive.dylib
+          shasum -a 256 MiKeepAlive.dylib
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiKeepAlive-dylib
+          path: MiKeepAlive.dylib
+          if-no-files-found: error
